@@ -23,11 +23,11 @@ global s;         % Source term
 global dt;        % Local time step at each node
 global artviscx;  % Artificial viscosity in x-direction
 global artviscy;  % Artificial viscosity in y-direction
-global ummsArray; % Array of umms values (function umms evaluated at all nodes)
+global ummsArray; % Array of umms values (funtion umms evaluated at all nodes)
 
 %************ Following are fixed parameters for array sizes *************
-imax = 33;   	% Number of points in the x-direction (use odd numbers only)
-jmax = 33;   	% Number of points in the y-direction (use odd numbers only)
+imax = 65;   	% Number of points in the x-direction (use odd numbers only)
+jmax = 65;   	% Number of points in the y-direction (use odd numbers only)
 neq = 3;       % Number of equation to be solved ( = 3: mass, x-mtm, y-mtm)
 %********************************************
 %***** All  variables declared here. **
@@ -54,15 +54,15 @@ six    = 6.0;
 
 %--------- User sets inputs here  --------
 
-nmax = 5000;        % Maximum number of iterations
-iterout = 500;       % Number of time steps between solution output
+nmax = 500000;        % Maximum number of iterations
+iterout = 5000;       % Number of time steps between solution output
 imms = 1;             % Manufactured solution flag: = 1 for manuf. sol., = 0 otherwise
-isgs = 1;             % Symmetric Gauss-Seidel  flag: = 1 for SGS, = 0 for point Jacobi
+isgs = 0;             % Symmetric Gauss-Seidel  flag: = 1 for SGS, = 0 for point Jacobi
 irstr = 0;            % Restart flag: = 1 for restart (file 'restart.in', = 0 for initial run
 ipgorder = 0;         % Order of pressure gradient: 0 = 2nd, 1 = 3rd (not needed)
 lim = 1;              % variable to be used as the limiter sensor (= 1 for pressure)
 
-cfl  = 0.9;      % CFL number used to determine time step
+cfl  = 0.3;      % CFL number used to determine time step
 Cx = 0.01;     	% Parameter for 4th order artificial viscosity in x
 Cy = 0.01;      	% Parameter for 4th order artificial viscosity in y
 toler = 1.e-10; 	% Tolerance for iterative residual convergence
@@ -77,7 +77,7 @@ ymin = 0.0;      %                       maximum y location (m)
 ymax = 0.05;   	%                       maximum y location (m)
 Cx2 = 0.0;       % Coefficient for 2nd order damping (not required)
 Cy2 = 0.0;     	% Coefficient for 2nd order damping (not required)
-fsmall = 1.e-9; % small parameter
+fsmall = 1.e-20; % small parameter
 
 %-- Derived input quantities (set by function 'set_derived_inputs' called from main)----
 
@@ -220,7 +220,7 @@ isConverged = 0;
 
 for n = ninit:nmax
     % Calculate time step
-    dtmin = compute_time_step(dtmin);
+    dtmin = compute_time_step();
     
     % Save u values at time level n (u and uold are 2D arrays)
     uold = u;
@@ -365,7 +365,7 @@ else
 end
 
 % Header for Screen Output
-fprintf('Iter. Time (s)  dt (s)      Continuity    x-Momentum    y-Momentum\n');
+fprintf('Iter. Time (s)   dt (s)      Continuity    x-Momentum    y-Momentum\n');
 
 end
 %************************************************************************
@@ -402,12 +402,12 @@ if (irstr==0)   % Starting run from scratch
             s(i,j,2) = zero;
             s(i,j,3) = zero;
         end
+        u(i,jmax,2) = uinf; % Initialize lid (top) to freestream velocity
     end
-    u(:,jmax,2) = uinf;
 else
     if (irstr==1)  % Restarting from previous run (file 'restart.in')
         fp4 = fopen('./restart.in','r'); % Note: 'restart.in' must exist!
-        if (fp4==-1)
+        if (fp4==NULL)
             fprintf('Error opening restart file. Stopping.\n');
             return;
         end
@@ -438,7 +438,7 @@ else
         fprintf('Restarting at iteration %d\n', ninit);
         fclose(fp4);
     else
-        fprintf('ERROR: irstr must equal 0 or 1!\n');
+        printf('ERROR: irstr must equal 0 or 1!\n');
         return;
     end
 end
@@ -469,7 +469,7 @@ else
     if (imms==1)
         bndrymms();
     else
-        fprintf('ERROR: imms must equal 0 or 1!\n');
+        printf('ERROR: imms must equal 0 or 1!\n');
         return;
     end
 end
@@ -487,25 +487,24 @@ global zero two half imax jmax uinf
 global u
 
 % This applies the cavity boundary conditions
-
+% We don't need to apply the velocity here. The velocity BC are set in the
+% initial function previously
 
 % !************************************************************** */
 % !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
 % !************************************************************** */
 
-% Side walls: no-slip velocity and zero-normal-gradient pressure
 for j = 2:jmax-1
     u(1,j,1) = two*u(2,j,1) - u(3,j,1); % Sets left wall pressure using linear interpolation
     u(imax,j,1) = two*u(imax-1,j,1) - u(imax-2,j,1); % Sets right wall pressure using liner interpolation
-    u([1 imax],j,2:3) = zero; % Sets both velocities to zero on side walls
 end
-  
-for i = 2:imax-1
+
+for i = 1:imax
     u(i,1,1) = two*u(i,2,1) - u(i,3,1); % Sets bottom wall pressure using linear interpolation
     u(i,jmax,1) = two*u(i,jmax-1,1) - u(i,jmax-2,1); % Sets lid pressure using linear interpolation
-    u(i,[1 jmax],2:3) = zero; % Sets all velocities at top and bottom to zero
-    u(i,jmax,2) = uinf; % Sets x-velocity at lid to Uinf lid speed
 end
+
+u(1:imax,jmax,2) = uinf;
 
 end
 %************************************************************************
@@ -831,7 +830,7 @@ srcymtmtmp = rho*uvel*dvdx + rho*vvel*dvdy + dpdy  ...
 
 end
 %************************************************************************
-function [dtmin] = compute_time_step(dtmin)
+function dtmin = compute_time_step()
 %
 %Uses global variable(s): one, two, four, half, fourth
 %Uses global variable(s): vel2ref, rmu, rho, dx, dy, cfl, rkappa, imax, jmax
@@ -858,21 +857,28 @@ global u dt
 % !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
 % !************************************************************** */
 
-
 dtvisc = fourth * rho * dx * dy / rmu; % Diffusive stability limit
 dtmin = 1e99; % Setting an arbitrarily high dt
+
+
 for j = 2:jmax-1
     for i = 2:imax-1
         uvel2 = u(i,j,2)^2 + u(i,j,3)^2; % local velocity squared for beta2 calculation
+
         beta2 = max(uvel2, rkappa*vel2ref); % for lambda calculations
-        lambda_x = half * (abs(u(i,j,2))+sqrt(u(i,j,2)^2+four*beta2)); 
-        lambda_y = half * (abs(u(i,j,3))+sqrt(u(i,j,3)^2+four*beta2));
+
+        lambda_x = half * ( abs(u(i,j,2)) + sqrt(u(i,j,2)^2 + four*beta2) ); 
+        lambda_y = half * ( abs(u(i,j,3)) + sqrt(u(i,j,3)^2 + four*beta2) );
         lambda_max = max(lambda_x, lambda_y);
+
         dtconv = min(dx, dy)/lambda_max;
         dt(i,j) = cfl * min(dtconv, dtvisc); % Array of all local time steps
         dtmin = min(dt(i,j), dtmin); % The largest value for the global time step
     end
 end
+
+% Global time stepping: every interior node uses the smallest local step
+dt(:,:) = dtmin;
 
 end
 %************************************************************************
@@ -887,7 +893,7 @@ function Compute_Artificial_Viscosity(~)
 % j                        % j index (y direction)
 
 % uvel2        % Local velocity squared
-% beta2        % Beta squared parameter for time derivative preconditioning
+% beta2        % Beta squared paramete for time derivative preconditioning
 % lambda_x     % Max absolute value e-value in (x,t)
 % lambda_y     % Max absolute value e-value in (y,t)
 % d4pdx4       % 4th derivative of pressure w.r.t. x
@@ -909,7 +915,6 @@ global artviscx artviscy
 % !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
 % !************************************************************** */
 
-% These loops only calculate the interior points 2 away from the boundary
 for j = 3:jmax-2
     for i = 3:imax-2
         beta2 = max(u(i,j,2)^2 + u(i,j,3)^2, rkappa*vel2ref);
@@ -981,7 +986,7 @@ for j = 2:jmax-1
     for i = 2:imax-1
         u_ij2 = u(i,j,2);
         u_ij3 = u(i,j,3);
-        
+
         beta2 = max(u_ij2^2 + u_ij3^2, rkappa*vel2ref);
 
         dpdx = (uold(i+1,j,1) - u(i-1,j,1))/(two*dx);
@@ -997,13 +1002,12 @@ for j = 2:jmax-1
         d2udy2 = (uold(i,j+1,2) - two*u_ij2 + u(i,j-1,2))/dy^2;
         d2vdy2 = (uold(i,j+1,3) - two*u_ij3 + u(i,j-1,3))/dy^2;
 
-        u(i,j,1) = u(i,j,1) + dt(i,j) * beta2 * (artviscx(i,j) + artviscy(i,j) + s(i,j,1) + rho * (dudx + dvdy));
+        u(i,j,1) = u(i,j,1) + dt(i,j) * beta2 * (artviscx(i,j) + artviscy(i,j) + s(i,j,1) - rho * (dudx + dvdy));
         u(i,j,2) = u_ij2 + dt(i,j) * (rhoinv * (rmu * (d2udx2 + d2udy2) + s(i,j,2) - dpdx) - u_ij2 * dudx - u_ij3 * dudy);
         u(i,j,3) = u_ij3 + dt(i,j) * (rhoinv * (rmu * (d2vdx2 + d2vdy2) + s(i,j,3) - dpdy) - u_ij2 * dvdx - u_ij3 * dvdy);
 
     end
 end
-
 
 
 end
@@ -1046,7 +1050,7 @@ for j = jmax-1:-1:2
     for i = imax-1:-1:2
         u_ij2 = u(i,j,2);
         u_ij3 = u(i,j,3);
-        
+
         beta2 = max(u_ij2^2 + u_ij3^2, rkappa*vel2ref);
 
         dpdx = (u(i+1,j,1) - uold(i-1,j,1))/(two*dx);
@@ -1062,13 +1066,12 @@ for j = jmax-1:-1:2
         d2udy2 = (u(i,j+1,2) - two*u_ij2 + uold(i,j-1,2))/dy^2;
         d2vdy2 = (u(i,j+1,3) - two*u_ij3 + uold(i,j-1,3))/dy^2;
 
-        u(i,j,1) = u(i,j,1) + dt(i,j) * beta2 * (artviscx(i,j) + artviscy(i,j) + s(i,j,1) + rho * (dudx + dvdy));
+        u(i,j,1) = u(i,j,1) + dt(i,j) * beta2 * (artviscx(i,j) + artviscy(i,j) + s(i,j,1) - rho * (dudx + dvdy));
         u(i,j,2) = u_ij2 + dt(i,j) * (rhoinv * (rmu * (d2udx2 + d2udy2) + s(i,j,2) - dpdx) - u_ij2 * dudx - u_ij3 * dudy);
         u(i,j,3) = u_ij3 + dt(i,j) * (rhoinv * (rmu * (d2vdx2 + d2vdy2) + s(i,j,3) - dpdy) - u_ij2 * dvdx - u_ij3 * dvdy);
- 
+
     end
 end
-
 
 end
 %************************************************************************
@@ -1079,6 +1082,7 @@ function point_Jacobi(~)
 %                      xmax, xmin, ymax, ymin, rmu, vel2ref
 %Uses: uold, artviscx, artviscy, dt, s
 %To Modify: u
+
 
 % i                        % i index (x direction)
 % j                        % j index (y direction)
@@ -1107,7 +1111,7 @@ global u uold artviscx artviscy dt s
 
 for j = 2:jmax-1
     for i = 2:imax-1
-        beta2 = max(u(i,j,2)^2 + u(i,j,3)^2, rkappa*vel2ref);
+        beta2 = max(uold(i,j,2)^2 + uold(i,j,3)^2, rkappa*vel2ref);
 
         dpdx = (uold(i+1,j,1) - uold(i-1,j,1))/(two*dx);
         dudx = (uold(i+1,j,2) - uold(i-1,j,2))/(two*dx);
@@ -1122,10 +1126,11 @@ for j = 2:jmax-1
         d2udy2 = (uold(i,j+1,2) - two*uold(i,j,2) + uold(i,j-1,2))/dy^2;
         d2vdy2 = (uold(i,j+1,3) - two*uold(i,j,3) + uold(i,j-1,3))/dy^2;
 
-        u(i,j,1) = uold(i,j,1) + dt(i,j) * beta2 * (artviscx(i,j) + artviscy(i,j) + s(i,j,1) + rho * (dudx + dvdy));
-        u(i,j,2) = uold(i,j,2) + dt(i,j) * (rhoinv * (rmu * (d2udx2 + d2udy2) + s(i,j,2) - dpdx) - uold(i,j,2) * dudx - uold(i,j,3) * dudy);
-        u(i,j,3) = uold(i,j,3) + dt(i,j) * (rhoinv * (rmu * (d2vdx2 + d2vdy2) + s(i,j,3) - dpdy) - uold(i,j,2) * dvdx - uold(i,j,3) * dvdy);
- 
+        u(i,j,1) = uold(i,j,1) - dt(i,j) * beta2 * (rho * (dudx + dvdy) - artviscx(i,j) - artviscy(i,j) - s(i,j,1));
+
+        u(i,j,2) = uold(i,j,2) - dt(i,j) * rhoinv * (rho * uold(i,j,2) * dudx + rho * uold(i,j,3) * dudy + dpdx - rmu * d2udx2 - rmu *d2udy2 - s(i,j,2));
+        u(i,j,3) = uold(i,j,3) - dt(i,j) * rhoinv * (rho * uold(i,j,2) * dvdx + rho * uold(i,j,3) * dvdy + dpdy - rmu * d2vdx2 - rmu *d2vdy2 - s(i,j,3));
+
     end
 end
 
@@ -1159,7 +1164,9 @@ else
     deltap = u(iref,jref,1) - pinf; % Reference pressure
 end
 
-u(:,:,1) = u(:,:,1) - deltap;
+j=1:jmax;
+i=1:imax;
+u(i,j,1) = u(i,j,1) - deltap;
 
 
 end
@@ -1176,9 +1183,9 @@ function [res, resinit, conv] = check_iterative_convergence...
 % j                        % j index (y direction)
 % k                        % k index (# of equations)
 
-global zero
-global imax jmax neq fsmall rkappa vel2ref
-global u uold dt fp1 rho
+global zero one
+global imax jmax neq fsmall rkappa vel2ref rho
+global u uold dt fp1
 
 % Compute iterative residuals to monitor iterative convergence
 
@@ -1186,33 +1193,39 @@ global u uold dt fp1 rho
 % !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
 % !************************************************************** */
 
-residualArray = zeros(imax,jmax,neq);
+res = zeros(neq, 1);
+extraN = 5;
+
+% number of interior points
+points = (imax-2)*(jmax-2);
 
 for j = 2:jmax-1
     for i = 2:imax-1
-        beta2 = max(u(i,j,2)^2 + u(i,j,3)^2, rkappa*vel2ref);
-        residualArray(i,j,1) = (uold(i,j,1) - u(i,j,1))/(beta2*dt(i,j));
-        residualArray(i,j,2) = rho*(uold(i,j,2) - u(i,j,2))/dt(i,j);
-        residualArray(i,j,3) = rho*(uold(i,j,3) - u(i,j,3))/dt(i,j);
+        beta2 = max(uold(i,j,2)^2 + uold(i,j,3)^2, rkappa*vel2ref);
+
+        res(1) =  res(1) + ((u(i,j,1) - uold(i,j,1))/(beta2*dt(i,j)))^2;
+        res(2) =  res(2) + (rho*(u(i,j,2) - uold(i,j,2))/dt(i,j))^2;
+        res(3) =  res(3) + (rho*(u(i,j,3) - uold(i,j,3))/dt(i,j))^2;
     end
 end
 
 % Calculates the L2norms of each of the residuals
-res(1) = sqrt(mean(residualArray(2:imax-1, 2:jmax-1, 1).^2, 'all'));
-res(2) = sqrt(mean(residualArray(2:imax-1, 2:jmax-1, 2).^2, 'all'));
-res(3) = sqrt(mean(residualArray(2:imax-1, 2:jmax-1, 3).^2, 'all'));
+res(1) = sqrt(res(1)/points);
+res(2) = sqrt(res(2)/points);
+res(3) = sqrt(res(3)/points);
 
 % Sets the initial residual values
-if (n==ninit)
+if (n < ninit + extraN)
     resinit(:) = res(:);
+    conv = one;
+else
+    res(:) = res(:)./resinit(:);
+    conv = max(res);
 end
-
-conv = max(res ./ resinit);
 
 
 % Write iterative residuals every 10 iterations
-if ( (mod(n,1 ...
-        )==0)||(n==ninit) )
+if ( (mod(n,10)==0)||(n==ninit) )
     fprintf(fp1, '%d %e %e %e %e\n',n, rtime, res(1), res(2), res(3) );
     fprintf('%d   %e   %e   %e   %e   %e\n',n, rtime, dtmin, res(1), res(2), res(3) );
     % Maybe a need to format this better
@@ -1232,7 +1245,7 @@ function Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm)
 %Uses global variable(s): imax, jmax, neq, imms, xmax, xmin, ymax, ymin, rlength
 %Uses: u
 %To modify: rL1norm, rL2norm, rLinfnorm
- 
+
 
 % i                        % i index (x direction)
 % j                        % j index (y direction)
@@ -1251,7 +1264,7 @@ if imms==1
 % !************************************************************** */
 
 
-DE = u - ummsArray
+DE = u - ummsArray;
 numberOfPoints = imax*jmax;
 
 for k = 1:neq
