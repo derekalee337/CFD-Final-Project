@@ -1,4 +1,4 @@
-function [PrsMatrix, uvelMatrix, vvelMatrix] = cavity_solver(~)
+function [PrsMatrix, uvelMatrix, vvelMatrix] = CFDcode(~)
 tic   %begin timer function
 %--- Variables for file handling ---
 %--- All files are globally accessible ---
@@ -26,9 +26,10 @@ global artviscy;  % Artificial viscosity in y-direction
 global ummsArray; % Array of umms values (funtion umms evaluated at all nodes)
 
 %************ Following are fixed parameters for array sizes *************
-imax = 65;   	% Number of points in the x-direction (use odd numbers only)
-jmax = 65;   	% Number of points in the y-direction (use odd numbers only)
+imax = 33;   	% Number of points in the x-direction (use odd numbers only)
+jmax = 33;   	% Number of points in the y-direction (use odd numbers only)
 neq = 3;       % Number of equation to be solved ( = 3: mass, x-mtm, y-mtm)
+
 %********************************************
 %***** All  variables declared here. **
 %**** These variables SHOULD not be changed *
@@ -57,7 +58,7 @@ six    = 6.0;
 nmax = 500000;        % Maximum number of iterations
 iterout = 5000;       % Number of time steps between solution output
 imms = 1;             % Manufactured solution flag: = 1 for manuf. sol., = 0 otherwise
-isgs = 0;             % Symmetric Gauss-Seidel  flag: = 1 for SGS, = 0 for point Jacobi
+isgs = 1;             % Symmetric Gauss-Seidel  flag: = 1 for SGS, = 0 for point Jacobi
 irstr = 0;            % Restart flag: = 1 for restart (file 'restart.in', = 0 for initial run
 ipgorder = 0;         % Order of pressure gradient: 0 = 2nd, 1 = 3rd (not needed)
 lim = 1;              % variable to be used as the limiter sensor (= 1 for pressure)
@@ -65,7 +66,7 @@ lim = 1;              % variable to be used as the limiter sensor (= 1 for press
 cfl  = 0.3;      % CFL number used to determine time step
 Cx = 0.01;     	% Parameter for 4th order artificial viscosity in x
 Cy = 0.01;      	% Parameter for 4th order artificial viscosity in y
-toler = 1.e-10; 	% Tolerance for iterative residual convergence
+toler = 1.e-8; 	% Tolerance for iterative residual convergence
 rkappa = 0.1;   	% Time derivative preconditioning constant
 Re = 100.0;      	% Reynolds number = rho*Uinf*L/rmu
 pinf = 0.801333844662; % Initial pressure (N/m^2) -> from MMS value at cavity center
@@ -109,12 +110,12 @@ fsinxy = [1.0, 1.0, 0.0];           % MMS constant to determine sine vs. cosine
 %************************************************************************
 %----- Looping indices --------
 
-i = 0;                       % i index (x direction)
-j = 0;                       % j index (y direction)
-k = 0;                       % k index (# of equations)
-n = 0;	                   % Iteration number index
+i = 0;                       %#ok<NASGU> % i index (x direction)
+j = 0;                       %#ok<NASGU> % j index (y direction)
+k = 0;                       %#ok<NASGU> % k index (# of equations)
+n = 0;	                   %#ok<NASGU> % Iteration number index
 
-conv = -99.9 ; % Minimum of iterative residual norms from three equations
+conv = -99.9 ; %#ok<NASGU> % Minimum of iterative residual norms from three equations
 
 
 %--------- Solution variables declaration --------
@@ -127,16 +128,16 @@ ninit = 0;        	% Initial iteration number (used for restart file)
 %$$$$$$    dt(imax,jmax);        % Local time step at each node
 %$$$$$$    artviscx(imax,jmax);  % Artificial viscosity in x-direction
 %$$$$$$    artviscy(imax,jmax);  % Artificial viscosity in y-direction
-res = [0,0,0];              % Iterative residual for each equation
-resinit = [0,0,0];          % Initial iterative residual for each equation (from iteration 1)
-rL1norm = [0,0,0];          % L1 norm of discretization error for each equation
-rL2norm = [0,0,0];          % L2 norm of discretization error for each equation
-rLinfnorm = [0,0,0];        % Linfinity norm of discretization error for each equation
+res = [0,0,0];              %#ok<NASGU> % Iterative residual for each equation
+resinit = [0,0,0];          %#ok<NASGU> % Initial iterative residual for each equation (from iteration 1)
+rL1norm = [0,0,0];          %#ok<NASGU> % L1 norm of discretization error for each equation
+rL2norm = [0,0,0];          %#ok<NASGU> % L2 norm of discretization error for each equation
+rLinfnorm = [0,0,0];        %#ok<NASGU> % Linfinity norm of discretization error for each equation
 rtime = -99.9;         % Variable to estimate simulation time
-dtmin = 1.0e99;        % Minimum time step for a given iteration (initialized large)
+dtmin = 1.0e99;        %#ok<NASGU> % Minimum time step for a given iteration (initialized large)
 
-x = -99.9;       % Temporary variable for x location
-y = -99.9;       % Temporary variable for y location
+x = -99.9;       %#ok<NASGU> % Temporary variable for x location
+y = -99.9;       %#ok<NASGU> % Temporary variable for y location
 
 % Solution variables initialization with dummy values
 % for i=1:imax
@@ -204,7 +205,7 @@ output_file_headers();
 % Set Boundary Conditions for u
 set_boundary_conditions();
 
-% Write out inital conditions to solution file
+% Write out initial conditions to solution file
 write_output(ninit, resinit, rtime);
 
 % Initialize Artificial Viscosity arrays to zero (note: artviscx(i,j) and artviscy(i,j)
@@ -365,7 +366,7 @@ else
 end
 
 % Header for Screen Output
-fprintf('Iter. Time (s)   dt (s)      Continuity    x-Momentum    y-Momentum\n');
+fprintf('Iter. Time (s)      dt (s)         Continuity      x-Momentum     y-Momentum\n');
 
 end
 %************************************************************************
@@ -380,7 +381,7 @@ function [ninit, rtime, resinit] = initial(ninit, rtime, resinit)
 % x        % Temporary variable for x location
 % y        % Temporary variable for y location
 
-% This subroutine sets inital conditions in the cavity
+% This subroutine sets initial conditions in the cavity
 % Note: The vector of primitive variables is:
 %              u = (p, u, v)^T
 
@@ -483,8 +484,9 @@ function bndry(~)
 % i                        % i index (x direction)
 % j                        % j index (y direction)
 
-global zero two half imax jmax uinf
+global two imax jmax uinf
 global u
+% global zero half
 
 % This applies the cavity boundary conditions
 % We don't need to apply the velocity here. The velocity BC are set in the
@@ -905,11 +907,11 @@ function Compute_Artificial_Viscosity(~)
 % % pfunct2      % Temporary variable for 2nd derivative damping [these are
 % not used]
 
-global two four six half
-global imax jmax lim rho dx dy Cx Cy Cx2 Cy2 fsmall vel2ref rkappa
+global two four six half %#ok<*GVMIS>
+global imax jmax dx dy Cx Cy vel2ref rkappa
 global u
 global artviscx artviscy
-
+% global lim rho Cx2 Cy2 fsmall
 
 % !************************************************************** */
 % !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
@@ -972,9 +974,10 @@ function SGS_forward_sweep(~)
 % beta2        % Beta squared parameter for time derivative preconditioning
 % uvel2        % Velocity squared
 
-global two half
+global two
 global imax jmax rho rhoinv dx dy rkappa rmu vel2ref
 global artviscx artviscy dt s u uold
+% global half
 
 % Symmetric Gauss-Siedel: Forward Sweep
 
@@ -1036,9 +1039,10 @@ function SGS_backward_sweep(~)
 % beta2        % Beta squared parameter for time derivative preconditioning
 % uvel2        % Velocity squared
 
-global two half
+global two
 global imax jmax rho rhoinv dx dy rkappa rmu vel2ref
 global artviscx artviscy dt s u uold
+% global half
 
 % Symmetric Gauss-Siedel: Backward Sweep
 
@@ -1099,9 +1103,10 @@ function point_Jacobi(~)
 % d2vdy2       % Second derivative of y velocity w.r.t. y
 % beta2        % Beta squared parameter for time derivative preconditioning
 % uvel2        % Velocity squared
-global two half
+global two
 global imax jmax rho rhoinv dx dy rkappa rmu vel2ref
 global u uold artviscx artviscy dt s
+% global half
 
 % Point Jacobi method
 
@@ -1183,9 +1188,10 @@ function [res, resinit, conv] = check_iterative_convergence...
 % j                        % j index (y direction)
 % k                        % k index (# of equations)
 
-global zero one
-global imax jmax neq fsmall rkappa vel2ref rho
-global u uold dt fp1
+global one
+global imax jmax neq rkappa vel2ref rho
+global u uold dt fp1 residualOutput residualHeader
+% global zero fsmall
 
 % Compute iterative residuals to monitor iterative convergence
 
@@ -1193,6 +1199,8 @@ global u uold dt fp1
 % !************ADD CODING HERE FOR INTRO CFD STUDENTS************ */
 % !************************************************************** */
 
+residualOutput = 100;    % print/write residuals every N iterations
+residualHeader = 500;   % reprint the screen header every N iterations
 res = zeros(neq, 1);
 extraN = 5;
 
@@ -1225,15 +1233,15 @@ end
 
 
 % Write iterative residuals every 10 iterations
-if ( (mod(n,10)==0)||(n==ninit) )
+if ( (mod(n,residualOutput)==0)||(n==ninit) )
     fprintf(fp1, '%d %e %e %e %e\n',n, rtime, res(1), res(2), res(3) );
     fprintf('%d   %e   %e   %e   %e   %e\n',n, rtime, dtmin, res(1), res(2), res(3) );
     % Maybe a need to format this better
 end
 
 % Write header for iterative residuals every 200 iterations
-if ( (mod(n,200)==0)||(n==ninit) )
-    fprintf('Iter. Time (s)   dt (s)      Continuity    x-Momentum    y-Momentum\n');
+if ( (mod(n,residualHeader)==0)||(n==ninit) )
+    fprintf('Iter. Time (s)      dt (s)         Continuity      x-Momentum     y-Momentum\n');
 end
 
 end
@@ -1255,7 +1263,8 @@ function Discretization_Error_Norms(rL1norm, rL2norm, rLinfnorm)
 % y        % Temporary variable for y location
 % DE   	% Discretization error (absolute value)
 
-global zero imax jmax neq imms xmax xmin ymax ymin u ummsArray
+global imax jmax neq imms u ummsArray
+% global zero xmax xmin ymax ymin
 
 if imms==1
 
@@ -1282,7 +1291,7 @@ for k = 1:neq
 end
 
 fprintf('\nDiscretization-error norms:\n');
-fprintf('                 L1              L2              Linfinity\n');
+fprintf('                 L1                        L2                        Linfinity\n');
 fprintf('Pressure         %e              %e              %e\n', rL1norm(1), rL2norm(1), rLinfnorm(1));
 fprintf('U velocity       %e              %e              %e\n', rL1norm(2), rL2norm(2), rLinfnorm(2));
 fprintf('V velocity       %e              %e              %e\n', rL1norm(3), rL2norm(3), rLinfnorm(3));
