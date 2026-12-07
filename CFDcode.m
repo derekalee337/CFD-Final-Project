@@ -55,15 +55,15 @@ six    = 6.0;
 
 %--------- User sets inputs here  --------
 
-nmax = 50000;        % Maximum number of iterations
+nmax = 500000;        % Maximum number of iterations
 iterout = 5000;       % Number of time steps between solution output
-imms = 0;             % Manufactured solution flag: = 1 for manuf. sol., = 0 otherwise
+imms = 1;             % Manufactured solution flag: = 1 for manuf. sol., = 0 otherwise
 isgs = 1;             % Symmetric Gauss-Seidel  flag: = 1 for SGS, = 0 for point Jacobi
 irstr = 0;            % Restart flag: = 1 for restart (file 'restart.in', = 0 for initial run
 ipgorder = 0;         % Order of pressure gradient: 0 = 2nd, 1 = 3rd (not needed)
 lim = 1;              % variable to be used as the limiter sensor (= 1 for pressure)
 
-cfl  = 0.3;      % CFL number used to determine time step
+cfl  = 0.9;      % CFL number used to determine time step
 Cx = 0.01;     	% Parameter for 4th order artificial viscosity in x
 Cy = 0.01;      	% Parameter for 4th order artificial viscosity in y
 toler = 1.e-8; 	% Tolerance for iterative residual convergence
@@ -928,7 +928,7 @@ for j = 3:jmax-2
         d4pdy4 = (u(i,j+2,1) - four * u(i,j+1,1) + six * u(i,j,1) - four * u(i,j-1,1) + u(i,j-2,1))/(dy^4);
 
         artviscx(i,j) = -(lambda_x * Cx * dx^3)* d4pdx4/(beta2);
-        artviscy(i,j) = -(lambda_y * Cy * dy^3)*d4pdy4/(beta2);
+        artviscy(i,j) = -(lambda_y * Cy * dy^3)* d4pdy4/(beta2);
 
     end
 end
@@ -1296,6 +1296,9 @@ fprintf('Pressure         %e              %e              %e\n', rL1norm(1), rL2
 fprintf('U velocity       %e              %e              %e\n', rL1norm(2), rL2norm(2), rLinfnorm(2));
 fprintf('V velocity       %e              %e              %e\n', rL1norm(3), rL2norm(3), rLinfnorm(3));
 
+fid = fopen('DE_norms.dat','a');
+fprintf(fid,'%d %e %e %e %e %e %e %e %e %e\n', imax, rL1norm, rL2norm, rLinfnorm);
+fclose(fid);
 
 end
 
